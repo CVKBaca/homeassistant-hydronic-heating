@@ -177,10 +177,14 @@ Install [Hydronic Heating Schedule](../blueprints/hydronic_heating_schedule.yaml
 
 After a Home Assistant restart, the system needs to restore the correct state. Both blueprints handle their own part automatically:
 
-- **`hydronic_heating_schedule`** — fires at t+1 min, sets `input_select.heating_mode` to the correct time-based period (Morning/Day/Evening/Night)
-- **`hydronic_presence_controller`** — fires at t+3 min, re-evaluates presence state and overrides to Away/Holiday if nobody is home
+- **`hydronic_heating_schedule`** — fires at t+1 min and, if someone is home, sets `input_select.heating_mode` to the correct time-based period. It uses the same rules as the schedule itself: 06:00–07:00 Morning, 07:00–sunset Day (also before sunrise in winter), sunset–22:00 Evening, 22:00–06:00 Night (with your configured times). If nobody is home, the mode is left alone.
+- **`hydronic_presence_controller`** — fires at t+3 min, re-evaluates presence state and overrides to Away/Holiday if nobody is home (Holiday that was active before the restart is kept)
 
-You still need a boot automation to run `heating_apply_mode` (which translates the mode into room temperatures) and to explicitly trigger your TRV controllers once — because if the temperature values didn't change since before the restart, the TRV controller's state trigger won't fire automatically.
+If the mode changes, your `heating_apply_mode` runs on its own (it triggers on the mode change). If the mode stays the same, nothing needs to be re-applied — `input_number` room targets survive a restart, and so do manual target changes.
+
+You still need a boot automation to explicitly trigger your TRV controllers once — because if the temperature values didn't change since before the restart, the TRV controller's state trigger won't fire automatically.
+
+> **Note:** do not call `automation.trigger` on an apply-mode automation at boot. It re-applies all room targets (wiping manual changes), and it runs even when that automation is turned off — so a disabled old version would keep overwriting your targets after every restart.
 
 ```yaml
 - id: heating_boot_sequence
@@ -190,16 +194,8 @@ You still need a boot automation to run `heating_apply_mode` (which translates t
       event_type: homeassistant_started
   action:
     - delay:
-        minutes: 2
-    # heating_schedule has already set the correct mode at t+1 min
-    - service: automation.trigger
-      target:
-        entity_id: automation.hvac_heating_apply_mode
-      data:
-        skip_condition: false
-    - delay:
-        minutes: 1
-    # Force TRV controllers to run once and set valve positions
+        minutes: 3
+    # heating_schedule has set the mode at t+1 min; force TRV controllers to run once and set valve positions
     - service: automation.trigger
       data:
         skip_condition: true
@@ -212,8 +208,7 @@ You still need a boot automation to run `heating_apply_mode` (which translates t
 
 **Boot timeline:**
 ```
-t+1:00  heating_schedule     → sets correct time mode (Morning/Day/Evening/Night)
-t+2:00  boot automation      → apply_mode (applies room temperatures)
+t+1:00  heating_schedule     → sets correct time mode if someone is home (a mode change runs apply_mode)
 t+3:00  boot automation      → TRV controllers (sets valve positions)
 t+3:00  presence_controller  → overrides to Away/Holiday if nobody is home
 ```

@@ -138,9 +138,11 @@ actions:
             data:
               option: >
                 {% set h = now().hour %}
+                {# same as the schedule: Day from 07:00 until sunset (also before sunrise in winter), Evening after sunset, Night from 22:00 until morning #}
+                {% set evening = is_state('sun.sun', 'below_horizon') and h >= 12 %}
                 {% if h >= 6 and h < 7 %}Morning
-                {% elif h >= 7 and is_state('sun.sun', 'above_horizon') %}Day
-                {% elif is_state('sun.sun', 'below_horizon') and h < 22 %}Evening
+                {% elif h >= 7 and h < 22 and not evening %}Day
+                {% elif h >= 7 and h < 22 %}Evening
                 {% else %}Night
                 {% endif %}
 
@@ -177,6 +179,19 @@ actions:
           - delay:
               minutes: 3
           - choose:
+              # Holiday before the restart → keep it (the "for:" duration restarts with HA, it would fall back to Away)
+              - conditions:
+                  - condition: state
+                    entity_id: !input person_group
+                    state: not_home
+                  - condition: state
+                    entity_id: !input heating_mode_entity
+                    state: Holiday
+                sequence:
+                  - action: switch.turn_on
+                    target:
+                      entity_id: !input hot_water_switch
+                    data: {}
               # Away for >= holiday_threshold_hours → Holiday
               - conditions:
                   - condition: state

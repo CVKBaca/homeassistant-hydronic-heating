@@ -94,7 +94,7 @@ When someone arrives, the blueprint:
 1. Turns on hot water (unless manually overridden)
 2. Sets the heating mode based on the current time of day:
    - 06:00–07:00 → Morning
-   - 07:00–sunset → Day
+   - 07:00–sunset → Day (also before sunrise in winter)
    - sunset–22:00 → Evening
    - 22:00–06:00 → Night
 
@@ -117,8 +117,11 @@ After a Home Assistant restart, the Presence Controller automatically re-evaluat
 
 | State at boot | Action |
 |---------------|--------|
+| Nobody home, mode was Holiday | → stays Holiday + hot water OFF |
 | Nobody home, away < `holiday_threshold_hours` | → Away mode + hot water OFF |
 | Nobody home, away ≥ `holiday_threshold_hours` | → Holiday mode + hot water OFF |
 | Someone home, hot water input sensor OFF | → Hot water ON (no mode change — Heating Schedule handles the mode) |
 
-The 3-minute delay ensures the Heating Schedule blueprint has already set the correct time-based mode first (t+1 min), and `heating_apply_mode` has run (t+2 min), before the Presence Controller potentially overrides to Away/Holiday.
+Holiday is kept explicitly because the "away for N hours" duration starts counting again after a restart — without this row, a restart during a holiday would switch the house back to Away.
+
+The 3-minute delay ensures the Heating Schedule blueprint has already set the correct time-based mode first (t+1 min, only when someone is home), before the Presence Controller potentially overrides to Away/Holiday.

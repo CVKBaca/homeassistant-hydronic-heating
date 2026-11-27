@@ -158,20 +158,26 @@ actions:
                 {% set morning_h = morning_time[:2] | int %}
                 {% set day_h = day_time[:2] | int %}
                 {% set night_h = night_time[:2] | int %}
+                {# same as the schedule: Day from day_time until sunset (also before sunrise in winter), Evening after sunset, Night from night_time until morning #}
+                {% set evening = is_state('sun.sun', 'below_horizon') and h >= 12 %}
                 {% if h >= morning_h and h < day_h %}Morning
-                {% elif h >= day_h and is_state('sun.sun', 'above_horizon') %}Day
-                {% elif is_state('sun.sun', 'below_horizon') and h < night_h %}Evening
+                {% elif h >= day_h and h < night_h and not evening %}Day
+                {% elif h >= day_h and h < night_h %}Evening
                 {% else %}Night
                 {% endif %}
 
       # Boot: set correct time-based mode after HA restart
-      # 1 min delay — runs before apply_mode in the boot orchestrator (t+2min)
+      # 1 min delay; mode change triggers apply mode; TRV controllers re-run by the boot orchestrator (t+3min)
       - conditions:
           - condition: trigger
             id: boot
         sequence:
           - delay:
               minutes: 1
+          # nobody home → keep the mode, Away / Holiday is handled by the presence controller (a restart must not leave Holiday)
+          - condition: state
+            entity_id: !input person_group
+            state: home
           - action: input_select.select_option
             target:
               entity_id: !input heating_mode_entity
@@ -181,9 +187,11 @@ actions:
                 {% set morning_h = morning_time[:2] | int %}
                 {% set day_h = day_time[:2] | int %}
                 {% set night_h = night_time[:2] | int %}
+                {# same as the schedule: Day from day_time until sunset (also before sunrise in winter), Evening after sunset, Night from night_time until morning #}
+                {% set evening = is_state('sun.sun', 'below_horizon') and h >= 12 %}
                 {% if h >= morning_h and h < day_h %}Morning
-                {% elif h >= day_h and is_state('sun.sun', 'above_horizon') %}Day
-                {% elif is_state('sun.sun', 'below_horizon') and h < night_h %}Evening
+                {% elif h >= day_h and h < night_h and not evening %}Day
+                {% elif h >= day_h and h < night_h %}Evening
                 {% else %}Night
                 {% endif %}
 
